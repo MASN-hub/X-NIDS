@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XNIDS Console</title>
+<style>
+/* Layout idea: a monitoring console. Summary strip first, then traffic, then the alert feed beside its detail, then who/what is being hit. Black and white only; tier is shown by fill, outline and dash style. */
+:root{
+  --bg:#000;--panel:#0a0a0a;--panel2:#111;--line:#262626;--line2:#3a3a3a;
+  --fg:#ededed;--mut:#8a8a8a;--dim:#5c5c5c;--hi:#fff;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.45}
+body{min-height:100%}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.app{position:relative;min-height:100vh}
+.mono{font-family:var(--mono)}
+
+/* header */
+.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 20px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{font-family:var(--mono);font-weight:700;letter-spacing:.2em;font-size:16px;border:1px solid var(--hi);padding:2px 9px;color:var(--hi)}
+.brand small{color:var(--mut);font-size:12px;letter-spacing:.04em}
+.tabs{display:flex;gap:4px 18px;flex:1;flex-wrap:wrap}
+.tabs a{color:var(--mut);text-decoration:none;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;padding:4px 0;border-bottom:1px solid transparent}
+.tabs a:hover{color:var(--hi);border-bottom-color:var(--hi)}
+.ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;border:1px solid var(--line2);padding:3px 10px;display:inline-flex;align-items:center;gap:8px;color:var(--fg)}
+.pill.sim{border-style:dashed;border-color:var(--hi)}
+.led{width:7px;height:7px;border-radius:50%;background:var(--hi);display:inline-block}
+.led.off{background:transparent;border:1px solid var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--line2)}
+.seg button{background:none;border:0;border-right:1px solid var(--line2);padding:3px 10px;font-family:var(--mono);font-size:11px;cursor:pointer;color:var(--mut)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--hi);color:#000}
+.btn{background:none;border:1px solid var(--line2);padding:4px 12px;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;cursor:pointer;color:var(--fg)}
+.btn:hover{border-color:var(--hi)}
+.btn[aria-pressed="true"]{background:var(--hi);color:#000;border-color:var(--hi)}
+.clock{font-family:var(--mono);font-size:12px;color:var(--mut);min-width:6.5em;text-align:right}
+
+main{max-width:1500px;margin:0 auto;padding:16px 20px 48px;display:grid;gap:16px}
+.sec-h{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--mut);margin:4px 0 -6px}
+.card{background:var(--panel);border:1px solid var(--line);padding:14px 16px;min-width:0}
+.card h2{margin:0;font-size:13px;font-weight:600;color:var(--hi);display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.card h2 span{font-family:var(--mono);font-weight:400;font-size:11px;color:var(--mut)}
+.sub{margin:2px 0 10px;font-size:12px;color:var(--mut)}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.kpi{background:var(--panel);padding:12px 14px}
+.kpi .l{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--mut)}
+.kpi .v{font-family:var(--mono);font-size:26px;color:var(--hi);margin:4px 0 0;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .n{font-size:11px;color:var(--dim)}
+
+.row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:16px}
+.feedrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1000px){.row2,.feedrow{grid-template-columns:minmax(0,1fr)}}
+
+/* chart */
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto}
+.ax{font-family:var(--mono);font-size:10px;fill:#777}
+.gl{stroke:#1c1c1c;stroke-width:1}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--mut);margin:0 0 8px}
+.sw{display:inline-block;width:9px;height:9px;margin-right:6px;border:1px solid var(--hi);vertical-align:-1px}
+
+/* tier marks */
+.tb{display:inline-block;font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;padding:1px 7px;border:1px solid var(--hi);color:var(--hi);white-space:nowrap}
+.tb.Critical{background:var(--hi);color:#000;font-weight:700}
+.tb.High{border-width:2px;padding:0 6px}
+.tb.Medium{border-color:#8a8a8a;color:#cfcfcf}
+.tb.Low{border:1px dashed #5c5c5c;color:#8a8a8a}
+
+/* feed */
+.tools{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.chip{background:none;border:1px solid var(--line2);padding:3px 10px;font-family:var(--mono);font-size:11px;cursor:pointer;color:var(--mut)}
+.chip[aria-pressed="true"]{border-color:var(--hi);color:#000;background:var(--hi)}
+.search{background:#000;color:var(--fg);border:1px solid var(--line2);padding:5px 9px;font-family:var(--mono);font-size:12px;width:13rem;max-width:100%;border-radius:0}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mut);cursor:pointer}
+.box{max-height:30rem;overflow:auto;border:1px solid #1c1c1c}
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+th{position:sticky;top:0;z-index:1;background:var(--panel);text-align:left;font-weight:400;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);padding:7px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:6px 10px;border-bottom:1px solid #161616;white-space:nowrap;color:#dcdcdc}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#151515}
+tbody tr[aria-selected="true"] td{background:#1d1d1d}
+tbody tr[aria-selected="true"] td:first-child{box-shadow:inset 2px 0 0 var(--hi)}
+tbody tr.handled td{color:#6a6a6a}
+tbody tr.fresh td{animation:fresh 1.4s ease-out}
+@keyframes fresh{from{background:#2a2a2a}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){tbody tr.fresh td{animation:none}}
+.empty{padding:28px 10px;text-align:center;color:var(--mut);font-size:12px}
+
+/* detail */
+.detail{position:sticky;top:64px}
+.d-h{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 8px}
+.d-t{font-size:18px;font-weight:600;color:var(--hi);margin:0}
+.kv{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:4px 10px;margin:10px 0;font-size:12px}
+.kv dt{color:var(--mut);font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.kv dd{margin:0;font-family:var(--mono);word-break:break-word}
+.meter{height:8px;border:1px solid var(--line2);background:#000;margin:4px 0 2px}
+.meter i{display:block;height:100%;background:var(--hi)}
+.expl{border:1px solid var(--line);background:#050505;padding:10px 12px;font-size:13px;margin:10px 0;color:#dcdcdc}
+.drv{display:grid;grid-template-columns:minmax(0,1fr) 5rem;gap:2px 10px;font-family:var(--mono);font-size:11px;margin:6px 0 12px}
+.drv .bar{grid-column:1/-1;height:6px;background:#1a1a1a;margin-bottom:6px}
+.drv .bar i{display:block;height:100%;background:var(--hi)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.note{font-size:11px;color:var(--dim);margin:8px 0 0}
+
+/* lists */
+.list{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-family:var(--mono);font-size:12px}
+.li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .ct{color:var(--mut);font-variant-numeric:tabular-nums}
+.li .bar{grid-column:1/-1;height:5px;background:#1a1a1a}
+.li .bar i{display:block;height:100%;background:var(--hi)}
+
+.tip{position:absolute;z-index:40;pointer-events:none;background:var(--hi);color:#000;padding:5px 9px;font-family:var(--mono);font-size:11px;max-width:18rem;visibility:hidden}
+.foot{color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:640px){.top{padding:10px 14px}main{padding:12px 14px 40px}.brand small{display:none}.detail{position:static}}
+
+/* ---- explain, investigate, insights ---- */
+.detail{max-height:calc(100vh - 80px);overflow:auto}
+.h4{font-family:var(--mono);font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.1em;margin:14px 0 6px}
+.shap{margin:4px 0 6px}
+.shap .r{margin:7px 0;font-family:var(--mono);font-size:11px}
+.shap .t{display:flex;justify-content:space-between;gap:10px;color:#cfcfcf}
+.shap .t span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shap .t span:last-child{color:var(--mut)}
+.shap .tr{position:relative;height:9px;background:#111;margin-top:3px}
+.shap .mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#666}
+.shap .b{position:absolute;top:0;bottom:0}
+.shap .b.pos{left:50%;background:#fff}
+.shap .b.neg{right:50%;background:repeating-linear-gradient(45deg,#9a9a9a 0 2px,#000 2px 4px);border:1px solid #9a9a9a}
+.stack{display:flex;height:14px;border:1px solid var(--line2);margin:6px 0 4px;background:#000}
+.stack i{display:block;height:100%}
+.key{font-size:11px;color:var(--mut);margin:2px 0 0}
+.steps{margin:4px 0 0;padding-left:1.15rem;font-size:12px;color:#dcdcdc}
+.steps li{margin:3px 0}
+.warn{border:1px dashed var(--line2);padding:8px 10px;font-size:12px;color:#cfcfcf;margin:8px 0}
+.story{font-size:13px;margin:0 0 10px;color:#dcdcdc}
+.story ol{margin:8px 0 0;padding-left:1.2rem}
+.story li{margin:4px 0}
+.mt{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.tcol{background:var(--panel);padding:8px;display:grid;gap:6px;align-content:start;min-height:7rem}
+.tcol .th{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);min-height:2.6em}
+.mc{position:relative;text-align:left;background:#000;border:1px solid var(--line2);padding:8px 9px 10px;cursor:pointer;display:block;width:100%;overflow:hidden}
+.mc b{font-family:var(--mono);font-size:11px;color:var(--hi);display:block}
+.mc span{display:block;font-size:11px;color:#cfcfcf;line-height:1.3;margin:2px 0}
+.mc em{font-style:normal;font-family:var(--mono);font-size:10px;color:var(--mut)}
+.mc i{position:absolute;left:0;bottom:0;height:3px;background:#fff}
+.mc:hover{border-color:var(--hi)}
+.mc.hit{border-color:var(--hi)}
+.mc.off{border-style:dashed;color:var(--dim);cursor:default}
+.mc.off span{color:var(--dim)}
+.mc.off:hover{border-color:var(--line2)}
+@media (max-width:1000px){.mt{grid-template-columns:repeat(2,minmax(0,1fr))}}
+select.search{width:auto;min-width:16rem}
+.fig{background:#fff;padding:8px;text-align:center;border:1px solid var(--line2)}
+.fig img{max-width:100%;max-height:36rem;height:auto}
+.figmiss{padding:24px;text-align:center;color:#444;font-size:12px}
+.gloss{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px}
+.gloss div{border:1px solid var(--line);padding:10px 12px;font-size:12px;color:#cfcfcf}
+.gloss b{display:block;color:var(--hi);margin-bottom:3px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<header class="top">
+  <div class="brand"><span class="logo">XNIDS</span><small>Network detection console</small></div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#overview" data-go="overview">Overview</a>
+    <a href="#alerts" data-go="alerts">Alerts</a>
+    <a href="#investigate" data-go="investigate">Investigate</a>
+    <a href="#insights" data-go="insights">Model insights</a>
+    <a href="#entities" data-go="entities">Sources and targets</a>
+    <a href="#detector" data-go="detector">Detector</a>
+  </nav>
+  <div class="ctrl">
+    <span class="pill" id="srcPill"><span class="led" id="srcLed"></span><span id="srcText">Starting</span></span>
+    <span class="seg" role="group" aria-label="Time window" id="winSeg">
+      <button type="button" data-win="300" aria-pressed="false">5m</button>
+      <button type="button" data-win="900" aria-pressed="true">15m</button>
+      <button type="button" data-win="1800" aria-pressed="false">30m</button>
+    </span>
+    <button type="button" class="btn" id="pauseBtn" aria-pressed="false">Pause</button>
+    <span class="clock" id="clock">--:--:--</span>
+  </div>
+</header>
+
+<main>
+  <p class="sec-h" id="overview">Overview</p>
+  <section class="kpis" aria-label="Key figures">
+    <div class="kpi"><div class="l">Flows / sec</div><div class="v" id="kFlows">-</div><div class="n">last 10 seconds</div></div>
+    <div class="kpi"><div class="l">Alerts</div><div class="v" id="kAlerts">-</div><div class="n" id="kAlertsN">in window</div></div>
+    <div class="kpi"><div class="l">Critical</div><div class="v" id="kCrit">-</div><div class="n">priority 80 and above</div></div>
+    <div class="kpi"><div class="l">High</div><div class="v" id="kHigh">-</div><div class="n">priority 60 to 79</div></div>
+    <div class="kpi"><div class="l">Top attack</div><div class="v" id="kTop" style="font-size:18px;line-height:34px">-</div><div class="n" id="kTopN">in window</div></div>
+    <div class="kpi"><div class="l">Unique sources</div><div class="v" id="kSrc">-</div><div class="n">distinct source IPs</div></div>
+  </section>
+
+  <div class="row2">
+    <section class="card" aria-label="Traffic and alerts over time">
+      <h2>Traffic and alerts <span id="tlSpan"></span></h2>
+      <p class="sub">Flows per second (top) and alerts per interval by priority tier (bottom).</p>
+      <div class="legend" id="tlLegend"></div>
+      <div class="chart" id="timeline"></div>
+    </section>
+    <section class="card" aria-label="Alert breakdown">
+      <h2>Alerts by attack type <span id="atkSpan"></span></h2>
+      <p class="sub">Share of alerts in the window, with the highest tier seen.</p>
+      <ul class="list" id="atkList"></ul>
+    </section>
+  </div>
+
+  <p class="sec-h" id="alerts">Alerts</p>
+  <div class="feedrow">
+    <section class="card" aria-label="Alert feed">
+      <h2>Live alert feed <span id="feedCount"></span></h2>
+      <p class="sub">Newest first. Select an alert to see why it fired.</p>
+      <div class="tools">
+        <span class="seg" role="group" aria-label="Filter by tier" id="tierSeg">
+          <button type="button" data-tier="All" aria-pressed="true">All</button>
+          <button type="button" data-tier="Critical" aria-pressed="false">Critical</button>
+          <button type="button" data-tier="High" aria-pressed="false">High</button>
+          <button type="button" data-tier="Medium" aria-pressed="false">Medium</button>
+          <button type="button" data-tier="Low" aria-pressed="false">Low</button>
+        </span>
+        <input class="search" id="search" type="search" placeholder="Filter by IP, attack, port" aria-label="Filter alerts">
+        <label class="chk"><input type="checkbox" id="hideDone"> Hide handled</label>
+      </div>
+      <div class="box">
+        <table>
+          <thead><tr><th>Time</th><th>Tier</th><th class="n">Priority</th><th>Attack</th><th>Source</th><th>Destination</th><th class="n">Port</th><th class="n">Conf</th><th>Status</th></tr></thead>
+          <tbody id="feedBody"></tbody>
+        </table>
+      </div>
+    </section>
+    <aside class="card detail" aria-label="Alert detail" id="detail"></aside>
+  </div>
+
+  <p class="sec-h" id="entities">Sources and targets</p>
+  <div class="row3">
+    <section class="card"><h2>Top sources <span>by alerts</span></h2><p class="sub">Where the alerts come from.</p><ul class="list" id="srcList"></ul></section>
+    <section class="card"><h2>Top targets <span>by alerts</span></h2><p class="sub">Which hosts and ports are being hit.</p><ul class="list" id="dstList"></ul></section>
+    <section class="card" id="detector"><h2>Detector <span id="detMode"></span></h2><p class="sub">The model behind the alerts and how it scored offline.</p><dl class="kv" id="detKv"></dl><p class="note" id="detNote"></p></section>
+  </div>
+
+  <p class="sec-h" id="investigate">Investigate</p>
+  <section class="card" aria-label="Attack timeline">
+    <h2>Attack timeline <span id="stSpan"></span></h2>
+    <p class="sub">Everything one source did, in order. Select an alert above, or pick a source here.</p>
+    <div class="tools"><label for="stSel" class="chk">Source</label><select class="search" id="stSel" aria-label="Choose a source"></select></div>
+    <div class="story" id="stStory"></div>
+    <div class="legend" id="stLegend"></div>
+    <div class="chart" id="stChart"></div>
+  </section>
+  <section class="card" aria-label="ATT&amp;CK coverage">
+    <h2>MITRE ATT&amp;CK view <span id="mtSpan"></span></h2>
+    <p class="sub">Which attacker techniques fired in the window. Select a technique to filter the alert feed. Dashed boxes are techniques this model does not detect.</p>
+    <div class="mt" id="mtGrid"></div>
+  </section>
+
+  <p class="sec-h" id="insights">Model insights</p>
+  <div class="row2">
+    <section class="card" aria-label="Per-class F1">
+      <h2>Detection quality by attack type <span id="f1Span"></span></h2>
+      <p class="sub">F1 score per class (1.0 is perfect). Weakest first. The bar axis starts at 0.8 so differences are visible.</p>
+      <div class="tools"><span class="seg" role="group" aria-label="Model" id="f1Seg">
+        <button type="button" data-f1="multiclass_v2_grouped_web" aria-pressed="true">Full-data model</button>
+        <button type="button" data-f1="capped_rf_explain_model" aria-pressed="false">Explainer model</button></span></div>
+      <ul class="list" id="f1List"></ul>
+      <p class="note" id="f1Note"></p>
+    </section>
+    <section class="card" aria-label="Model comparison">
+      <h2>Model comparison <span>macro-F1</span></h2>
+      <p class="sub">Same balanced sample for each. The bar axis starts at 0.95, so small gaps look larger than they are.</p>
+      <ul class="list" id="cmpList"></ul>
+      <p class="note" id="cmpNote"></p>
+    </section>
+  </div>
+  <div class="row3">
+    <section class="card" aria-label="Cross-day check">
+      <h2>Cross-day false alarms <span>train on one day, test on another</span></h2>
+      <p class="sub">Share of normal traffic from the other day flagged as an attack.</p>
+      <ul class="list" id="cdList"></ul>
+      <p class="note" id="cdNote"></p>
+    </section>
+    <section class="card" aria-label="Alert priority tiers">
+      <h2>Alert tiers <span>test split</span></h2>
+      <p class="sub">How many alerts landed in each tier and how often they were real attacks.</p>
+      <ul class="list" id="tierList"></ul>
+      <p class="note" id="tierNote"></p>
+    </section>
+    <section class="card" aria-label="Data quality">
+      <h2>Data quality <span>CICIDS2017</span></h2>
+      <p class="sub">What cleaning found in the dataset.</p>
+      <dl class="kv" id="dqKv"></dl>
+    </section>
+  </div>
+  <section class="card" aria-label="Figures">
+    <h2>Evaluation figures <span id="figSpan"></span></h2>
+    <p class="sub" id="figCap"></p>
+    <div class="tools"><span class="seg" role="group" aria-label="Figure" id="figSeg"></span></div>
+    <div class="fig" id="figBox"></div>
+  </section>
+  <section class="card" aria-label="How to read this">
+    <h2>How to read this page</h2>
+    <p class="sub">Plain-English definitions of the terms used above.</p>
+    <div class="gloss">
+      <div><b>Priority score</b>Confidence × (60% attack severity + 40% how critical the targeted port is), out of 100. It decides the tier, so the most dangerous alerts rise to the top, not just the most confident ones.</div>
+      <div><b>SHAP bars</b>For one alert, each bar shows how much a traffic feature pushed the model toward the predicted attack. White bars push toward it, hatched bars push away.</div>
+      <div><b>F1 and macro-F1</b>F1 balances catching attacks (recall) with not crying wolf (precision). Macro-F1 averages every class equally, so rare attacks count as much as common ones.</div>
+      <div><b>Cross-day check</b>Train on one day of traffic, test on another. Rising false alarms mean the model learned the day, not just the attack.</div>
+      <div><b>Confusion matrix</b>Rows are the true class, columns are what the model said. A bright diagonal is good; bright cells elsewhere are mistakes.</div>
+      <div><b>ATT&amp;CK</b>A public catalogue of attacker techniques. Each alert maps to one, so analysts can see where in an intrusion it fits.</div>
+    </div>
+  </section>
+
+  <p class="foot" id="foot"></p>
+</main>
+<div class="tip" id="tip" role="presentation"></div>
+</div>
+
+<script src="insights_data.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ---------- shared rules (same as the XNIDS pipeline) ---------- */
+var TIERS=[["Critical",80],["High",60],["Medium",40],["Low",0]];
+var TIER_ORDER=["Critical","High","Medium","Low"];
+var TIER_FILL={Critical:"#ffffff",High:"#b5b5b5",Medium:"#777777",Low:"#3d3d3d"};
+var SEVERITY={"DDoS":5,"Bot":5,"DoS Hulk":4,"DoS GoldenEye":4,"SSH-Patator":4,"Web Attack":4,"DoS slowloris":3,"DoS Slowhttptest":3,"FTP-Patator":3,"PortScan":2};
+var PORT_CRIT={22:5,3389:5,445:5,389:5,88:5,3306:5,1433:5,5432:5,1521:5,139:4,23:4,443:4,53:4,21:3,80:3,8080:3,25:3,110:3,143:3,123:2,137:2,138:2,67:2,68:2};
+var MITRE={"DDoS":["T1498","Network Denial of Service"],"DoS Hulk":["T1499","Endpoint Denial of Service"],"DoS GoldenEye":["T1499","Endpoint Denial of Service"],"DoS slowloris":["T1499","Endpoint Denial of Service"],"DoS Slowhttptest":["T1499","Endpoint Denial of Service"],"PortScan":["T1046","Network Service Discovery"],"SSH-Patator":["T1110","Brute Force"],"FTP-Patator":["T1110","Brute Force"],"Web Attack":["T1190","Exploit Public-Facing Application"],"Bot":["T1071","Application Layer Protocol (C2)"]};
+function prio(c,s,k){return 100*c*(0.6*s/5+0.4*k/5);}
+function tierOf(p){for(var i=0;i<TIERS.length;i++){if(p>=TIERS[i][1])return TIERS[i][0];}return "Low";}
+
+/* ---------- helpers ---------- */
+function $(s){return document.querySelector(s);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+function rnd(a,b){return a+Math.random()*(b-a);}
+function ri(a,b){return Math.floor(rnd(a,b+1));}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+function pad(n){return n<10?"0"+n:""+n;}
+function fmtT(t){var d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());}
+function fmtN(n){return Number(n).toLocaleString("en-US");}
+
+/* ---------- explain, investigate and insights data ---------- */
+var INS=window.XNIDS_INSIGHTS||null;
+var TACTICS=[["Initial Access",["T1190"]],["Credential Access",["T1110"]],["Discovery",["T1046"]],["Lateral Movement",[]],["Command and Control",["T1071"]],["Exfiltration",[]],["Impact",["T1498","T1499"]]];
+var TECH_NAME={T1190:"Exploit Public-Facing Application",T1110:"Brute Force",T1046:"Network Service Discovery",T1071:"Application Layer Protocol",T1498:"Network Denial of Service",T1499:"Endpoint Denial of Service"};
+var TACTIC_OF={};TACTICS.forEach(function(t,i){t[1].forEach(function(id){TACTIC_OF[id]=[t[0],i];});});
+var KC={T1046:0,T1190:1,T1110:2,T1071:3,T1498:4,T1499:4};/* usual order of an intrusion: scout, get in, take over, control, disrupt */
+var PLAYBOOK={
+ "DDoS":{what:"Many sources flood a service so real users cannot reach it.",steps:["Confirm with the service owner that traffic is abnormal","Rate-limit or block the busiest source ranges at the edge","Ask the upstream provider for traffic scrubbing if it continues"]},
+ "DoS Hulk":{what:"A flood of unusual HTTP requests meant to exhaust a web server.",steps:["Check web server load and error rates","Block or rate-limit the source","Enable request limits on the web server or proxy"]},
+ "DoS GoldenEye":{what:"HTTP flooding that keeps connections open to tie up a server.",steps:["Check open-connection counts on the target","Block the source and shorten connection timeouts","Review web server limits"]},
+ "DoS slowloris":{what:"Many slow, half-finished HTTP requests that hold connections open.",steps:["Check for a large number of long-lived connections","Lower header and body timeouts on the server","Block the source"]},
+ "DoS Slowhttptest":{what:"Slow HTTP requests designed to starve a server of connections.",steps:["Check for stalled connections on the target","Tighten request timeouts","Block the source"]},
+ "PortScan":{what:"A host probes many ports to find what is listening. Usually the first step of an attack.",steps:["Look for the same source in other alerts (see the timeline above)","Block the source if external; check the host if internal","Confirm only needed ports are exposed"]},
+ "SSH-Patator":{what:"Repeated SSH login guesses against a server.",steps:["Check the target's auth log for failed logins and any success","Block the source and require key-based login","Reset any account that did succeed"]},
+ "FTP-Patator":{what:"Repeated FTP login guesses against a server.",steps:["Check the FTP log for failed logins and any success","Block the source; consider replacing FTP with SFTP","Reset any account that did succeed"]},
+ "Web Attack":{what:"Attempts to exploit a web application (for example injection or brute force).",steps:["Review web server logs for the source's requests","Block the source at the firewall or WAF","Patch or review the targeted application"]},
+ "Bot":{what:"A machine talking to a remote controller, which can mean the host is compromised.",steps:["Identify the host and its owner","Isolate it from the network if the alert holds up","Scan the host and review recent changes"]}
+};
+
+/* ---------- simulated network (used when no backend is present) ---------- */
+var HOSTS=[
+ {n:"web-01",ip:"10.0.1.10",ports:[80,443]},{n:"web-02",ip:"10.0.1.11",ports:[80,443]},
+ {n:"bastion-01",ip:"10.0.1.5",ports:[22]},{n:"mail-01",ip:"10.0.1.25",ports:[25,143]},
+ {n:"db-01",ip:"10.0.2.20",ports:[3306]},{n:"ftp-01",ip:"10.0.2.30",ports:[21]},
+ {n:"dc-01",ip:"10.0.3.5",ports:[445,389,88]},{n:"ws-114",ip:"10.0.5.114",ports:[443,80]},
+ {n:"ws-207",ip:"10.0.5.207",ports:[443,80]},{n:"ws-231",ip:"10.0.5.231",ports:[443,80]}
+];
+var EXT_NETS=["203.0.113.","198.51.100.","192.0.2."];
+function extIp(){return pick(EXT_NETS)+ri(2,250);}
+function hostByName(n){for(var i=0;i<HOSTS.length;i++){if(HOSTS[i].n===n)return HOSTS[i];}return HOSTS[0];}
+var DRIVERS={
+ "DDoS":["Bwd Packet Length Std","Flow IAT Max","Packet Length Std","Average Packet Size","Flow Duration"],
+ "PortScan":["Destination Port","Total Length of Fwd Packets","Flow Duration","Init_Win_bytes_forward","Total Fwd Packets"],
+ "SSH-Patator":["Destination Port","Bwd Header Length","Subflow Bwd Packets","Flow Duration","Fwd IAT Min"],
+ "FTP-Patator":["Destination Port","Fwd Packet Length Max","Total Length of Fwd Packets","Flow IAT Mean","Init_Win_bytes_backward"],
+ "Web Attack":["Packet Length Variance","Flow IAT Std","Fwd IAT Std","Total Length of Fwd Packets","Fwd Packet Length Mean"],
+ "DoS Hulk":["Flow Duration","Bwd Packet Length Mean","Fwd IAT Total","Flow IAT Mean","Packet Length Std"],
+ "DoS slowloris":["Flow IAT Max","Fwd IAT Max","Flow Duration","Idle Max","Total Fwd Packets"],
+ "Bot":["Bwd Packet Length Mean","Flow IAT Std","Fwd Packet Length Min","Init_Win_bytes_backward","Idle Mean"]
+};
+var NEG_DRIVERS=["Flow Packets/s","Fwd Packet Length Min","Down/Up Ratio","Active Mean","PSH Flag Count"];
+function simDrivers(cls,port){
+  var names=(DRIVERS[cls]||DRIVERS["DDoS"]).slice(0,4),w=[rnd(.28,.4),rnd(.16,.26),rnd(.08,.15),rnd(.04,.08)];
+  var out=names.map(function(f,i){
+    var v=f==="Destination Port"?port:Math.round(rnd(2,40000))/ (i%2?1:10);
+    return {f:f,v:v,c:Math.round(w[i]*1000)/1000};
+  });
+  for(var k=0;k<2;k++){out.push({f:NEG_DRIVERS[(ri(0,4)+k*2)%NEG_DRIVERS.length],v:Math.round(rnd(1,900))/ (k?10:1),c:-Math.round(rnd(.02,.08)*1000)/1000});}
+  out.sort(function(a,b){return Math.abs(b.c)-Math.abs(a.c);});
+  return out;
+}
+function explainText(cls,conf,drv){
+  return "Flagged as "+cls+" ("+Math.round(conf*100)+"% confidence). Main drivers: "+drv.slice(0,3).map(function(d){return d.f+" = "+d.v+" ("+(d.c>=0?"raises":"lowers")+" "+cls+" likelihood)";}).join("; ")+".";
+}
+function SimFeed(){
+  this.aid=0;this.tid=0;this.camps=[];this.t=0;
+}
+SimFeed.prototype.mkAlert=function(t,cls,src,dst,port,conf){
+  var sev=SEVERITY[cls]||3,crit=PORT_CRIT[port]||1,p=Math.round(prio(conf,sev,crit)*10)/10;
+  var drv=simDrivers(cls,port);
+  return {id:++this.aid,t:t,src_ip:src,src_port:ri(1025,65000),dst_ip:dst.ip,dst_host:dst.n||"",dst_port:port,proto:"TCP",
+    predicted:cls,confidence:Math.round(conf*1000)/1000,severity:sev,criticality:crit,priority:p,tier:tierOf(p),
+    mitre:(MITRE[cls]||["",""])[0],mitre_name:(MITRE[cls]||["",""])[1],explanation:explainText(cls,conf,drv),drivers:drv};
+};
+SimFeed.prototype.startCamp=function(){
+  var k=pick(["ddos","ddos","portscan","ssh","ftp","web","dos","bot","chain","chain"]),web=pick([hostByName("web-01"),hostByName("web-02")]),c={kind:k,left:ri(30,80)};
+  if(k==="ddos"){c.dst=web;c.port=pick([80,443]);c.srcs=[];for(var i=0;i<40;i++)c.srcs.push(extIp());c.rate=rnd(3,6);c.cls="DDoS";c.lo=.97;c.hi=1;c.extra=240;}
+  else if(k==="portscan"){c.dst=pick(HOSTS);c.src=extIp();c.left=ri(15,40);c.rate=rnd(1.5,2.5);c.cls="PortScan";c.lo=.93;c.hi=.999;c.extra=70;}
+  else if(k==="ssh"){c.dst=hostByName("bastion-01");c.port=22;c.src=extIp();c.rate=rnd(1,2);c.cls="SSH-Patator";c.lo=.97;c.hi=1;c.extra=30;}
+  else if(k==="ftp"){c.dst=hostByName("ftp-01");c.port=21;c.src=extIp();c.rate=rnd(1,1.6);c.cls="FTP-Patator";c.lo=.96;c.hi=1;c.extra=25;}
+  else if(k==="web"){c.dst=web;c.port=80;c.src=extIp();c.left=ri(20,50);c.rate=rnd(.8,1.4);c.cls="Web Attack";c.lo=.75;c.hi=.97;c.extra=20;}
+  else if(k==="dos"){c.dst=web;c.port=80;c.src=extIp();c.rate=rnd(1.5,2.5);c.cls=pick(["DoS Hulk","DoS Hulk","DoS slowloris"]);c.lo=.94;c.hi=.999;c.extra=90;}
+  else if(k==="chain"){var cs=extIp(),bast=hostByName("bastion-01");c={kind:"portscan",left:ri(18,28),dst:bast,src:cs,rate:rnd(1.5,2.5),cls:"PortScan",lo:.93,hi:.999,extra:60};c.then={kind:"ssh",left:ri(50,90),dst:bast,port:22,src:cs,rate:rnd(1.2,2),cls:"SSH-Patator",lo:.97,hi:1,extra:30};}
+  else{c.dst={ip:extIp(),n:""};c.port=pick([443,8080]);c.src=pick(HOSTS.slice(7)).ip;c.left=ri(120,300);c.rate=rnd(.25,.45);c.cls="Bot";c.lo=.55;c.hi=.9;c.extra=5;c.internalSrc=true;}
+  this.camps.push(c);
+};
+SimFeed.prototype.step=function(t){
+  var self=this,alerts=[],extra=0,i,spawn=[];
+  if(this.camps.length<2&&Math.random()<0.03)this.startCamp();
+  this.camps=this.camps.filter(function(c){
+    c.left--;
+    var n=Math.floor(c.rate)+(Math.random()<c.rate%1?1:0);
+    for(var j=0;j<n;j++){
+      var src=c.srcs?pick(c.srcs):c.src,port=c.kind==="portscan"?pick([21,22,23,25,53,80,110,143,443,445,3306,3389,8080,ri(1,1024)]):c.port;
+      var dst=c.dst;
+      alerts.push(self.mkAlert(t,c.cls,src,dst,port,rnd(c.lo,c.hi)));
+    }
+    extra+=c.extra;
+    if(c.left<=0&&c.then)spawn.push(c.then);
+    return c.left>0;
+  });
+  this.camps=this.camps.concat(spawn);
+  if(Math.random()<0.18){
+    var cls=pick(["PortScan","Web Attack","Bot","DoS Hulk"]),srcH=pick(HOSTS.slice(7)),h=pick(HOSTS.filter(function(x){return x.ip!==srcH.ip;}));
+    alerts.push(this.mkAlert(t,cls,srcH.ip,h,pick(h.ports),rnd(.5,.72)));
+  }
+  var flows=Math.round(150+40*Math.sin(t/60000)+rnd(-12,12)+extra);
+  return {id:++this.tid,t:t,flows:flows,alerts:alerts};
+};
+SimFeed.prototype.warm=function(seconds){
+  var out=[],start=Date.now()-seconds*1000;
+  for(var i=0;i<seconds;i++)out.push(this.step(start+i*1000));
+  return out;
+};
+SimFeed.prototype.pull=function(){return Promise.resolve([this.step(Date.now())]);};
+
+/* ---------- live backend feed (used when the Python server is running) ---------- */
+function ApiFeed(){this.after=0;}
+ApiFeed.prototype.pull=function(){
+  var self=this;
+  return fetch("api/ticks?after="+self.after,{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error("HTTP "+r.status);return r.json();
+  }).then(function(j){
+    (j.ticks||[]).forEach(function(t){if(t.id>self.after)self.after=t.id;});
+    return j.ticks||[];
+  });
+};
+
+/* ---------- state ---------- */
+var S={ticks:[],alerts:[],win:900,paused:false,tier:"All",q:"",hideDone:false,sel:null,status:{},mode:"sim",info:{},lastId:0,fresh:{},errs:0,src:null,srcAuto:true,figs:[]};
+var MAX_TICKS=3700,MAX_ALERTS=6000,feed=null;
+
+function ingest(tk){
+  var c={Critical:0,High:0,Medium:0,Low:0};
+  (tk.alerts||[]).forEach(function(a){
+    if(!a.tier)a.tier=tierOf(a.priority||0);
+    c[a.tier]=(c[a.tier]||0)+1;S.alerts.push(a);
+    if(a.id>S.lastId)S.lastId=a.id;
+  });
+  S.ticks.push({t:tk.t,flows:tk.flows||0,c:c});
+  if(S.ticks.length>MAX_TICKS)S.ticks.shift();
+  if(S.alerts.length>MAX_ALERTS)S.alerts.splice(0,S.alerts.length-MAX_ALERTS);
+}
+function inWin(){var cut=Date.now()-S.win*1000;return S.alerts.filter(function(a){return a.t>=cut;});}
+
+/* ---------- tooltip ---------- */
+var app=$("#app"),tip=$("#tip");
+function showTip(ev,lines){
+  tip.textContent="";
+  lines.forEach(function(l,i){var d=document.createElement("div");d.textContent=l;if(i===0)d.style.fontWeight="700";tip.appendChild(d);});
+  tip.style.visibility="visible";
+  var a=app.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  var x=ev.clientX-a.left+14,y=ev.clientY-a.top+14;
+  x=Math.max(4,Math.min(x,a.width-w-4));y=Math.max(4,Math.min(y,a.height-h-4));
+  tip.style.left=x+"px";tip.style.top=y+"px";
+}
+function hideTip(){tip.style.visibility="hidden";}
+
+/* ---------- renderers ---------- */
+function renderKpis(al){
+  var last=S.ticks.slice(-10),fl=last.length?last.reduce(function(s,t){return s+t.flows;},0)/last.length:0;
+  $("#kFlows").textContent=fmtN(Math.round(fl));
+  $("#kAlerts").textContent=fmtN(al.length);
+  var c={Critical:0,High:0,Medium:0,Low:0},by={},src={};
+  al.forEach(function(a){c[a.tier]++;by[a.predicted]=(by[a.predicted]||0)+1;src[a.src_ip]=1;});
+  $("#kCrit").textContent=fmtN(c.Critical);$("#kHigh").textContent=fmtN(c.High);
+  $("#kSrc").textContent=fmtN(Object.keys(src).length);
+  var top=Object.keys(by).sort(function(a,b){return by[b]-by[a];})[0];
+  $("#kTop").textContent=top||"None";
+  $("#kTopN").textContent=top?fmtN(by[top])+" alerts":"no alerts in window";
+  $("#kAlertsN").textContent="last "+(S.win/60)+" minutes";
+  return c;
+}
+function bars(el,items,max,fmt){
+  el.textContent="";
+  if(!items.length){var e=document.createElement("li");e.className="empty";e.textContent="Nothing in this window.";el.appendChild(e);return;}
+  items.forEach(function(it){
+    var li=document.createElement("li");li.className="li";
+    li.innerHTML="<span class=\"nm\">"+it.label+"</span><span class=\"ct\">"+it.right+"</span><span class=\"bar\"><i style=\"width:"+Math.max(2,Math.round(100*it.v/max))+"%\"></i></span>";
+    el.appendChild(li);
+  });
+}
+function renderTops(al){
+  var by={},src={},dst={},rank={Critical:0,High:1,Medium:2,Low:3};
+  al.forEach(function(a){
+    var b=by[a.predicted]||(by[a.predicted]={n:0,t:"Low"});b.n++;if(rank[a.tier]<rank[b.t])b.t=a.tier;
+    var s=src[a.src_ip]||(src[a.src_ip]={n:0,t:"Low"});s.n++;if(rank[a.tier]<rank[s.t])s.t=a.tier;
+    var dk=(a.dst_host?a.dst_host+" ":"")+a.dst_ip+":"+a.dst_port;dst[dk]=(dst[dk]||0)+1;
+  });
+  var total=al.length||1;
+  var ak=Object.keys(by).sort(function(a,b){return by[b].n-by[a].n;}).slice(0,8);
+  bars($("#atkList"),ak.map(function(k){return {label:esc(k)+" <span class=\"tb "+by[k].t+"\">"+by[k].t+"</span>",right:fmtN(by[k].n)+" · "+Math.round(100*by[k].n/total)+"%",v:by[k].n};}),ak.length?by[ak[0]].n:1);
+  $("#atkSpan").textContent=ak.length+" types";
+  var sk=Object.keys(src).sort(function(a,b){return src[b].n-src[a].n;}).slice(0,8);
+  bars($("#srcList"),sk.map(function(k){return {label:esc(k)+" <span class=\"tb "+src[k].t+"\">"+src[k].t+"</span>",right:fmtN(src[k].n),v:src[k].n};}),sk.length?src[sk[0]].n:1);
+  var dk=Object.keys(dst).sort(function(a,b){return dst[b]-dst[a];}).slice(0,8);
+  bars($("#dstList"),dk.map(function(k){return {label:esc(k),right:fmtN(dst[k]),v:dst[k]};}),dk.length?dst[dk[0]]:1);
+}
+function renderTimeline(){
+  var el=$("#timeline"),W=Math.max(el.clientWidth||600,300),N=W<520?30:60;
+  var end=Date.now(),start=end-S.win*1000,bw=S.win/N,b=[],i;
+  for(i=0;i<N;i++)b.push({f:0,n:0,c:{Critical:0,High:0,Medium:0,Low:0}});
+  S.ticks.forEach(function(t){
+    if(t.t<start)return;var k=Math.min(N-1,Math.floor((t.t-start)/1000/bw));
+    b[k].f+=t.flows;b[k].n++;
+    TIER_ORDER.forEach(function(x){b[k].c[x]+=t.c[x]||0;});
+  });
+  b.forEach(function(x){x.fps=x.n?x.f/x.n:0;x.tot=TIER_ORDER.reduce(function(s,t){return s+x.c[t];},0);});
+  var maxF=Math.max.apply(null,b.map(function(x){return x.fps;}).concat([1])),maxA=Math.max.apply(null,b.map(function(x){return x.tot;}).concat([1]));
+  var L=40,R=8,T1=8,H1=70,G=22,H2=90,B=20,H=T1+H1+G+H2+B,pw=W-L-R,step=pw/N;
+  var yF=function(v){return T1+H1-(v/maxF)*H1;},y2b=T1+H1+G+H2,yA=function(v){return y2b-(v/maxA)*H2;};
+  var s="<svg viewBox=\"0 0 "+W+" "+H+"\" role=\"img\" aria-label=\"Flows per second and alerts per interval\">";
+  [0,.5,1].forEach(function(f){var y=T1+H1-f*H1;s+="<line class=\"gl\" x1=\""+L+"\" x2=\""+(W-R)+"\" y1=\""+y+"\" y2=\""+y+"\"/>";});
+  s+="<text class=\"ax\" x=\""+(L-6)+"\" y=\""+(T1+4)+"\" text-anchor=\"end\">"+fmtN(Math.round(maxF))+"</text><text class=\"ax\" x=\""+(L-6)+"\" y=\""+(T1+H1+3)+"\" text-anchor=\"end\">0</text>";
+  var pts=b.map(function(x,k){return (L+step*(k+.5)).toFixed(1)+","+yF(x.fps).toFixed(1);});
+  s+="<polyline points=\""+pts.join(" ")+"\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/>";
+  [0,.5,1].forEach(function(f){var y=y2b-f*H2;s+="<line class=\"gl\" x1=\""+L+"\" x2=\""+(W-R)+"\" y1=\""+y+"\" y2=\""+y+"\"/>";});
+  s+="<text class=\"ax\" x=\""+(L-6)+"\" y=\""+(y2b-H2+4)+"\" text-anchor=\"end\">"+fmtN(maxA)+"</text><text class=\"ax\" x=\""+(L-6)+"\" y=\""+(y2b+3)+"\" text-anchor=\"end\">0</text>";
+  b.forEach(function(x,k){
+    var y=y2b,bx=L+step*k+1,bwid=Math.max(1,step-2);
+    ["Low","Medium","High","Critical"].forEach(function(t){
+      var h=(x.c[t]/maxA)*H2;if(h<=0)return;
+      s+="<rect x=\""+bx.toFixed(1)+"\" y=\""+(y-h).toFixed(1)+"\" width=\""+bwid.toFixed(1)+"\" height=\""+h.toFixed(1)+"\" fill=\""+TIER_FILL[t]+"\"/>";y-=h;
+    });
+  });
+  var tl=[[0,"start"],[.5,"mid"],[1,"end"]];
+  tl.forEach(function(p){var tt=start+p[0]*S.win*1000;s+="<text class=\"ax\" x=\""+(L+p[0]*pw)+"\" y=\""+(H-5)+"\" text-anchor=\""+(p[0]===0?"start":p[0]===1?"end":"middle")+"\">"+fmtT(tt)+"</text>";});
+  s+="<rect id=\"tlHit\" x=\""+L+"\" y=\"0\" width=\""+pw+"\" height=\""+H+"\" fill=\"transparent\"/></svg>";
+  el.innerHTML=s;
+  var hit=$("#tlHit");
+  hit.addEventListener("mousemove",function(ev){
+    var r=hit.getBoundingClientRect(),k=Math.max(0,Math.min(N-1,Math.floor((ev.clientX-r.left)/r.width*N))),x=b[k];
+    var t0=start+k*bw*1000;
+    showTip(ev,[fmtT(t0)+" to "+fmtT(t0+bw*1000),"Flows/s: "+fmtN(Math.round(x.fps)),"Alerts: "+x.tot+" (Critical "+x.c.Critical+", High "+x.c.High+")"]);
+  });
+  hit.addEventListener("mouseleave",hideTip);
+  $("#tlSpan").textContent=(bw>=60?(bw/60)+" min":Math.round(bw)+" s")+" intervals";
+}
+function renderLegend(){
+  $("#tlLegend").innerHTML="<span><span class=\"sw\" style=\"background:transparent;border-color:#fff;border-top-width:2px;height:0;width:14px;vertical-align:3px\"></span>Flows/s</span>"+TIER_ORDER.map(function(t){return "<span><span class=\"sw\" style=\"background:"+TIER_FILL[t]+"\"></span>"+t+"</span>";}).join("");
+}
+function statusOf(a){return S.status[a.id]||"New";}
+function renderFeed(al){
+  var q=S.q.toLowerCase(),rows=al.filter(function(a){
+    if(S.tier!=="All"&&a.tier!==S.tier)return false;
+    if(S.hideDone&&statusOf(a)!=="New")return false;
+    if(q){var h=(a.src_ip+" "+a.dst_ip+" "+(a.dst_host||"")+" "+a.predicted+" "+a.dst_port+" "+a.tier+" "+(a.mitre||"")).toLowerCase();if(h.indexOf(q)<0)return false;}
+    return true;
+  }).slice(-300).reverse();
+  var body=$("#feedBody"),html="",maxId=S.lastSeen||0;
+  if(!rows.length){body.innerHTML="<tr><td colspan=\"9\" class=\"empty\">No alerts match.</td></tr>";}
+  else{
+    rows.forEach(function(a){
+      var st=statusOf(a),cls=(st!=="New"&&st!=="Escalated"?"handled":"")+(a.id>maxId&&S.seen?" fresh":"");
+      html+="<tr data-id=\""+a.id+"\" tabindex=\"0\" class=\""+cls+"\" aria-selected=\""+(S.sel===a.id)+"\"><td>"+fmtT(a.t)+"</td><td><span class=\"tb "+a.tier+"\">"+a.tier+"</span></td><td class=\"n\">"+a.priority.toFixed(1)+"</td><td>"+esc(a.predicted)+"</td><td>"+esc(a.src_ip)+"</td><td>"+esc(a.dst_host?a.dst_host+" ":"")+esc(a.dst_ip)+"</td><td class=\"n\">"+esc(a.dst_port)+"</td><td class=\"n\">"+Math.round(a.confidence*100)+"%</td><td>"+esc(st)+"</td></tr>";
+    });
+    body.innerHTML=html;
+  }
+  S.lastSeen=S.lastId;S.seen=true;
+  $("#feedCount").textContent=fmtN(rows.length)+" shown";
+}
+function findAlert(id){for(var i=S.alerts.length-1;i>=0;i--){if(S.alerts[i].id===id)return S.alerts[i];}return null;}
+function shapHtml(a,sim){
+  var d=(a.drivers||[]).slice().sort(function(x,y){return Math.abs(y.c)-Math.abs(x.c);});
+  if(!d.length)return "<p class=\"key\">No per-alert feature breakdown for this alert (SHAP is only computed for Critical and High alerts in live mode).</p>";
+  var mx=Math.max.apply(null,d.map(function(x){return Math.abs(x.c);}).concat([0.0001])),h="";
+  d.forEach(function(x){
+    var pct=Math.max(2,Math.round(50*Math.abs(x.c)/mx));
+    h+="<div class=\"r\"><div class=\"t\"><span title=\""+esc(x.f)+"\">"+esc(x.f)+" = "+esc(x.v)+"</span><span>"+(x.c>=0?"+":"")+Number(x.c).toFixed(3)+"</span></div><div class=\"tr\"><i class=\"mid\"></i><i class=\"b "+(x.c>=0?"pos":"neg")+"\" style=\"width:"+pct+"%\"></i></div></div>";
+  });
+  return "<div class=\"shap\">"+h+"</div><p class=\"key\">White bars push toward "+esc(a.predicted)+", hatched bars push away. Longer means stronger."+(sim?" Simulated values, shaped like the real SHAP output.":"")+"</p>";
+}
+function breakdownHtml(a){
+  var sevPts=100*a.confidence*0.6*a.severity/5,portPts=100*a.confidence*0.4*a.criticality/5,rest=Math.max(0,100-sevPts-portPts);
+  var idx=TIER_ORDER.indexOf(a.tier),next=idx>0?TIER_ORDER[idx-1]:null,need=next?TIERS[idx-1][1]:null;
+  var why=next?"Needs "+(need-a.priority).toFixed(1)+" more points to reach "+next+".":"Top tier.";
+  return "<div class=\"stack\" role=\"img\" aria-label=\"Score breakdown\"><i style=\"width:"+sevPts+"%;background:#fff\"></i><i style=\"width:"+portPts+"%;background:#8a8a8a\"></i><i style=\"width:"+rest+"%\"></i></div>"
+   +"<div class=\"legend\"><span><span class=\"sw\" style=\"background:#fff\"></span>Attack severity "+sevPts.toFixed(1)+"</span><span><span class=\"sw\" style=\"background:#8a8a8a\"></span>Port criticality "+portPts.toFixed(1)+"</span><span><span class=\"sw\"></span>Unused "+rest.toFixed(1)+"</span></div>"
+   +"<p class=\"key\">"+esc(a.tier)+" tier. "+why+" Confidence scales both parts.</p>";
+}
+function playHtml(a){
+  var p=PLAYBOOK[a.predicted];if(!p)return "";
+  var notes=[];
+  if(a.confidence<0.75)notes.push("Confidence is under 75%, so verify before acting.");
+  if((a.predicted==="DDoS"||a.predicted==="PortScan")&&(Number(a.dst_port)===80||Number(a.dst_port)===443))notes.push("Ports 80 and 443 were the most common false-alarm ports in the cross-day test, so check this is not normal web traffic.");
+  if(/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.src_ip||""))notes.push("The source is an internal address. It may be a compromised host or a misconfigured tool; check with its owner before blocking.");
+  return "<div class=\"h4\">What it means</div><div class=\"key\" style=\"font-size:12px;color:#cfcfcf\">"+esc(p.what)+"</div>"
+   +"<div class=\"h4\">Suggested next steps</div><ol class=\"steps\">"+p.steps.map(function(s){return "<li>"+esc(s)+"</li>";}).join("")+"</ol>"
+   +notes.map(function(n){return "<div class=\"warn\">"+esc(n)+"</div>";}).join("");
+}
+function renderDetail(){
+  var el=$("#detail"),a=S.sel?findAlert(S.sel):null;
+  if(!a){el.innerHTML="<h2>Alert detail</h2><p class=\"sub\">Select an alert in the feed to see its score, explanation, feature breakdown and suggested response.</p><div class=\"empty\">No alert selected.</div>";return;}
+  var related=S.alerts.filter(function(x){return x.src_ip===a.src_ip&&x.t>=Date.now()-S.win*1000;}).length;
+  var st=statusOf(a),sim=S.mode==="sim";
+  el.innerHTML="<div class=\"d-h\"><span class=\"tb "+a.tier+"\">"+a.tier+"</span><h3 class=\"d-t\">"+esc(a.predicted)+"</h3></div>"
+   +"<div class=\"mono\" style=\"font-size:11px;color:var(--mut)\">Alert #"+a.id+" · "+new Date(a.t).toLocaleString()+"</div>"
+   +"<div style=\"margin-top:10px\" class=\"mono\"><span style=\"font-size:22px;color:#fff\">"+a.priority.toFixed(1)+"</span><span style=\"color:var(--mut);font-size:11px\"> / 100 priority</span></div>"
+   +breakdownHtml(a)
+   +"<dl class=\"kv\"><dt>Source</dt><dd>"+esc(a.src_ip)+(a.src_port?":"+esc(a.src_port):"")+"</dd><dt>Destination</dt><dd>"+esc(a.dst_host?a.dst_host+" · ":"")+esc(a.dst_ip)+":"+esc(a.dst_port)+" "+esc(a.proto||"")+"</dd>"
+   +"<dt>Confidence</dt><dd>"+(a.confidence*100).toFixed(1)+"%</dd><dt>Severity</dt><dd>"+a.severity+" / 5</dd><dt>Criticality</dt><dd>"+a.criticality+" / 5 (port "+esc(a.dst_port)+")</dd>"
+   +"<dt>Score</dt><dd>100 × "+a.confidence.toFixed(3)+" × (0.6×"+a.severity+"/5 + 0.4×"+a.criticality+"/5)</dd>"
+   +"<dt>ATT&amp;CK</dt><dd>"+(a.mitre?esc(a.mitre)+" · "+esc(a.mitre_name||"")+(TACTIC_OF[a.mitre]?" ("+esc(TACTIC_OF[a.mitre][0])+")":""):"Not mapped")+"</dd><dt>Same source</dt><dd>"+related+" alerts in window</dd><dt>Status</dt><dd>"+esc(st)+"</dd></dl>"
+   +"<div class=\"h4\">Why it fired</div><div class=\"expl\" style=\"margin-top:0\">"+esc(a.explanation||"No explanation available for this alert.")+"</div>"
+   +"<div class=\"h4\">Feature contributions"+(sim?" (simulated)":"")+"</div>"+shapHtml(a,sim)
+   +playHtml(a)
+   +"<div class=\"acts\"><button type=\"button\" class=\"btn\" data-act=\"Acknowledged\">Acknowledge</button><button type=\"button\" class=\"btn\" data-act=\"False positive\">False positive</button><button type=\"button\" class=\"btn\" data-act=\"Escalated\">Escalate</button><button type=\"button\" class=\"btn\" data-act=\"timeline\">View timeline</button>"+(st!=="New"?"<button type=\"button\" class=\"btn\" data-act=\"New\">Reopen</button>":"")+"</div>"
+   +"<p class=\"note\">"+(sim?"Simulated alert. Actions are kept in this page only.":"Actions are logged by the server.")+"</p>";
+}
+/* ---------- investigate: per-source timeline and ATT&CK view ---------- */
+function fmtDur(ms){var s=Math.round(ms/1000);if(s<90)return s+" seconds";var m=Math.round(s/60);return m+" minutes";}
+function topSources(){
+  var m={};
+  S.alerts.forEach(function(a){var s=m[a.src_ip]||(m[a.src_ip]={ip:a.src_ip,n:0,types:{}});s.n++;s.types[a.predicted]=1;});
+  return Object.keys(m).map(function(k){m[k].nt=Object.keys(m[k].types).length;return m[k];}).sort(function(a,b){var ia=/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.ip),ib=/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(b.ip);return (ia-ib)||b.nt-a.nt||b.n-a.n;}).slice(0,25);
+}
+function renderStory(){
+  var sel=$("#stSel"),tops=topSources();
+  if(S.srcAuto&&tops.length)S.src=tops[0].ip;
+  if(document.activeElement!==sel){
+    var list=tops.slice();
+    if(S.src&&!list.some(function(x){return x.ip===S.src;})){var c=S.alerts.filter(function(a){return a.src_ip===S.src;});if(c.length)list.unshift({ip:S.src,n:c.length,nt:1});}
+    sel.innerHTML=list.length?list.map(function(x){return "<option value=\""+esc(x.ip)+"\""+(x.ip===S.src?" selected":"")+">"+esc(x.ip)+" · "+fmtN(x.n)+" alerts, "+x.nt+" attack type"+(x.nt===1?"":"s")+"</option>";}).join(""):"<option>No sources yet</option>";
+  }
+  var story=$("#stStory"),chart=$("#stChart"),leg=$("#stLegend");
+  var al=S.src?S.alerts.filter(function(a){return a.src_ip===S.src;}):[];
+  if(!al.length){story.textContent="No alerts from this source yet.";chart.innerHTML="";leg.innerHTML="";$("#stSpan").textContent="";return;}
+  var by={},order=[],rank={Critical:0,High:1,Medium:2,Low:3},hosts={},t0=Infinity,t1=0;
+  al.forEach(function(a){
+    var g=by[a.predicted];if(!g){g=by[a.predicted]={cls:a.predicted,first:a.t,last:a.t,n:0,dst:{},tier:"Low",mitre:a.mitre};order.push(g);}
+    g.n++;g.first=Math.min(g.first,a.t);g.last=Math.max(g.last,a.t);g.dst[a.dst_ip+":"+a.dst_port]=1;hosts[a.dst_ip]=1;
+    if(rank[a.tier]<rank[g.tier])g.tier=a.tier;t0=Math.min(t0,a.t);t1=Math.max(t1,a.t);
+  });
+  order.sort(function(a,b){return a.first-b.first;});
+  var nh=Object.keys(hosts).length,span=Math.max(t1-t0,60000);
+  var path=order.length>1&&order.every(function(g,i){var x=KC[g.mitre],y=i?KC[order[i-1].mitre]:null;return x!=null&&(y==null||x>=y);});
+  var hasDisc=order.some(function(g){return g.mitre==="T1046";}),hasAccess=order.some(function(g){return g.mitre==="T1110"||g.mitre==="T1190";});
+  var internal=/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(S.src);
+  var h="<b>"+esc(S.src)+"</b> triggered "+al.length+" alerts of "+order.length+" attack type"+(order.length===1?"":"s")+" against "+nh+" host"+(nh===1?"":"s")+", first seen "+fmtT(t0)+(t1>t0?" and last seen "+fmtT(t1):"")+".";
+  if(path&&hasDisc&&hasAccess)h+=" The order follows a typical intrusion path (scouting, then an access attempt), so treat these as one campaign rather than separate alerts.";
+  else if(order.length>1)h+=" Several attack types from one source suggests a single actor.";
+  if(internal)h+=" This is an internal address: it may be a compromised host or a misconfigured tool, so confirm with its owner before blocking.";
+  h+="<ol>"+order.map(function(g){
+    var tac=TACTIC_OF[g.mitre]?TACTIC_OF[g.mitre][0]:"Unmapped";
+    return "<li><span class=\"tb "+g.tier+"\">"+g.tier+"</span> <b>"+esc(g.cls)+"</b> · "+esc(tac)+(g.mitre?" ("+esc(g.mitre)+")":"")+" · "+fmtT(g.first)+(g.last>g.first?" to "+fmtT(g.last):"")+" · "+g.n+" alerts, "+Object.keys(g.dst).length+" destination"+(Object.keys(g.dst).length===1?"":"s")+"</li>";
+  }).join("")+"</ol>";
+  story.innerHTML=h;
+  leg.innerHTML=TIER_ORDER.map(function(t){return "<span><span class=\"sw\" style=\"background:"+TIER_FILL[t]+"\"></span>"+t+"</span>";}).join("")+"<span>Each dot is one alert</span>";
+  $("#stSpan").textContent=fmtDur(t1-t0)+" of activity";
+  var W=Math.max(chart.clientWidth||600,320),L=W<520?96:150,R=14,laneH=32,T=8,B=22,H=T+order.length*laneH+B,pw=W-L-R;
+  var s="<svg viewBox=\"0 0 "+W+" "+H+"\" role=\"img\" aria-label=\"Alert timeline for "+esc(S.src)+"\">";
+  order.forEach(function(g,i){
+    var y=T+i*laneH+laneH/2;
+    s+="<line class=\"gl\" x1=\""+L+"\" x2=\""+(W-R)+"\" y1=\""+y+"\" y2=\""+y+"\"/><text class=\"ax\" x=\""+(L-8)+"\" y=\""+(y+3)+"\" text-anchor=\"end\">"+esc(g.cls.length>(W<520?12:20)?g.cls.slice(0,(W<520?11:19))+"…":g.cls)+"</text>";
+  });
+  var idx={};order.forEach(function(g,i){idx[g.cls]=i;});
+  var shown=al.length>600?al.filter(function(a,i){return i%Math.ceil(al.length/600)===0;}):al;
+  shown.forEach(function(a){
+    var x=L+(a.t-t0)/span*pw,y=T+idx[a.predicted]*laneH+laneH/2;
+    s+="<circle cx=\""+x.toFixed(1)+"\" cy=\""+y+"\" r=\""+(2.5+a.priority/100*3).toFixed(1)+"\" fill=\""+TIER_FILL[a.tier]+"\" fill-opacity=\".85\" stroke=\"#9a9a9a\" stroke-width=\".6\" data-i=\""+a.id+"\"/>";
+  });
+  [0,.5,1].forEach(function(f){s+="<text class=\"ax\" x=\""+(L+f*pw)+"\" y=\""+(H-5)+"\" text-anchor=\""+(f===0?"start":f===1?"end":"middle")+"\">"+fmtT(t0+f*span)+"</text>";});
+  chart.innerHTML=s+"</svg>";
+}
+function renderMatrix(al){
+  var cnt={},names={},max=1;
+  al.forEach(function(a){if(!a.mitre)return;cnt[a.mitre]=(cnt[a.mitre]||0)+1;names[a.mitre]=a.mitre_name||TECH_NAME[a.mitre]||"";});
+  Object.keys(cnt).forEach(function(k){max=Math.max(max,cnt[k]);});
+  var h="",covered=0,fired=0;
+  TACTICS.forEach(function(t){
+    h+="<div class=\"tcol\"><div class=\"th\">"+esc(t[0])+"</div>";
+    if(!t[1].length)h+="<div class=\"mc off\"><span>Not covered by this model</span></div>";
+    t[1].forEach(function(id){
+      covered++;var n=cnt[id]||0;if(n)fired++;
+      h+="<button type=\"button\" class=\"mc"+(n?" hit":"")+"\" data-tech=\""+id+"\"><b>"+id+"</b><span>"+esc(TECH_NAME[id]||names[id]||"")+"</span><em>"+(n?fmtN(n)+" alerts":"none in window")+"</em>"+(n?"<i style=\"width:"+Math.max(4,Math.round(100*n/max))+"%\"></i>":"")+"</button>";
+    });
+    h+="</div>";
+  });
+  $("#mtGrid").innerHTML=h;
+  $("#mtSpan").textContent=fired+" of "+covered+" techniques active";
+}
+
+/* ---------- model insights (from reports/metrics.json via insights_data.js) ---------- */
+var FIGS=[
+ ["cm_multiclass_v2_grouped.png","Confusion matrix","Rows are the true class and columns are what the model predicted. A bright diagonal is good; look off the diagonal to see which attacks get mixed up (Bot is the weak one)."],
+ ["shap_class_feature_heatmap.png","SHAP heatmap","Which traffic features matter most for each attack type. Bright cells mean the feature drives that class."],
+ ["shap_waterfall_top_alert.png","One alert explained","The model's reasoning for the single highest-priority alert: each bar nudges the score up or down."],
+ ["shap_beeswarm_web_attack.png","SHAP: web attack","Each dot is a flow. Position shows how much a feature pushed toward Web Attack; colour shows the feature value."],
+ ["shap_beeswarm_portscan.png","SHAP: port scan","Same view for PortScan, the class with the clearest feature signature."],
+ ["feature_importance_top15.png","Top features","The 15 features the model relies on most overall."],
+ ["model_comparison_macro_f1.png","Model comparison","Macro-F1 for each model on the balanced sample."],
+ ["alerts_by_class_and_tier.png","Alerts by class and tier","How the scored alerts split across attack types and priority tiers."]
+];
+function pctF(x,d){return (x*100).toFixed(d==null?1:d)+"%";}
+function renderF1(key){
+  var ex=INS.experiments[key]||{},pc=ex.per_class_f1||{},ks=Object.keys(pc).sort(function(a,b){return pc[a]-pc[b];});
+  bars($("#f1List"),ks.map(function(k){return {label:esc(k)+(pc[k]<0.9?" <span class=\"tb Medium\">weak</span>":""),right:pc[k].toFixed(3),v:Math.max(0,(pc[k]-0.8)/0.2)};}),1);
+  $("#f1Span").textContent="macro-F1 "+(ex.macro_f1!=null?ex.macro_f1.toFixed(3):"-");
+  var w=ks[0];
+  $("#f1Note").textContent=w?"Weakest class: "+w+" ("+pc[w].toFixed(3)+"). "+(key==="multiclass_v2_grouped_web"?"Full dataset after removing duplicates and grouping the web attacks.":"Smaller balanced sample used for the SHAP explanations.")+" Test flows: "+fmtN(ex.n_test||0)+".":"";
+}
+function renderInsights(){
+  var sec=$("#insights");
+  if(!INS||!INS.experiments){
+    ["f1List","cmpList","cdList","tierList"].forEach(function(id){$("#"+id).innerHTML="<li class=\"empty\">No saved results found. Run <span class=\"mono\">python tools/build_insights.py</span> after <span class=\"mono\">python xnids.py</span>.</li>";});
+    $("#figBox").innerHTML="<div class=\"figmiss\">No figures found.</div>";return;
+  }
+  var E=INS.experiments;
+  renderF1("multiclass_v2_grouped_web");
+  var cmp=[["Decision Tree","capped_decision_tree"],["Random Forest","capped_rf_plain"],["RF + class weights","capped_rf_class_weight"],["RF + SMOTE","capped_rf_smote"],["HistGradientBoosting","capped_hist_gradient_boosting"]].filter(function(x){return E[x[1]];});
+  bars($("#cmpList"),cmp.map(function(x){var f=E[x[1]].macro_f1;return {label:esc(x[0]),right:f.toFixed(3),v:Math.max(0,(f-0.95)/0.05)};}),1);
+  var best=cmp.reduce(function(m,x){return E[x[1]].macro_f1>m?E[x[1]].macro_f1:m;},0),rf=E.capped_rf_plain?E.capped_rf_plain.macro_f1:null;
+  $("#cmpNote").textContent=rf!=null?"Class weights and SMOTE move macro-F1 by "+Math.abs(best-rf).toFixed(3)+" or less versus plain Random Forest, which is within run-to-run noise. They were not worth the added complexity.":"";
+  var cd=INS.cross_day||[],mxc=Math.max.apply(null,cd.map(function(c){return c.false_positive_rate_other_day;}).concat([0.01]));
+  bars($("#cdList"),cd.map(function(c){return {label:esc(c.attack)+" · train "+esc(c.benign_train_day.slice(0,3))+", test "+esc(c.benign_test_day.slice(0,3)),right:pctF(c.false_positive_rate_other_day,2),v:c.false_positive_rate_other_day};}),mxc);
+  var worst=cd.slice().sort(function(a,b){return b.false_positive_rate_other_day-a.false_positive_rate_other_day;})[0];
+  var ports=worst&&worst.top_false_positive_ports?Object.keys(worst.top_false_positive_ports).sort(function(a,b){return worst.top_false_positive_ports[b]-worst.top_false_positive_ports[a];}).slice(0,2).join(" and "):"";
+  $("#cdNote").textContent=worst&&worst.false_positive_rate_other_day>0.01?"Worst case: "+worst.attack+" trained on "+worst.benign_train_day+" flags "+pctF(worst.false_positive_rate_other_day,2)+" of "+worst.benign_test_day+"'s normal traffic"+(ports?", mostly ports "+ports:"")+". The model partly learned the day, not only the attack.":"";
+  var P=INS.prioritisation||{},tc=P.tier_counts||{},tp=P.tier_precision||{},mxt=Math.max.apply(null,TIER_ORDER.map(function(t){return tc[t]||0;}).concat([1]));
+  bars($("#tierList"),TIER_ORDER.filter(function(t){return tc[t]!=null;}).map(function(t){return {label:"<span class=\"tb "+t+"\">"+t+"</span>",right:fmtN(tc[t])+" · "+pctF(tp[t]||0,2)+" real",v:tc[t]};}),mxt);
+  $("#tierNote").textContent=P.spearman_priority_vs_confidence_only!=null?"Priority ranks alerts very differently from confidence alone (rank correlation "+P.spearman_priority_vs_confidence_only.toFixed(2)+") and stays stable across weightings (at least "+(P.min_spearman_across_weight_sets||0).toFixed(2)+"). Precision is high because the test split is easy; the cross-day result is the harder test.":"";
+  var D=INS.data_quality||{};
+  var rows=[["Rows after cleaning",fmtN(D.rows_after_inf_nan_removal||0)],["Exact duplicates",fmtN(D.exact_duplicate_rows||0)+" ("+(D.duplicate_share_pct||0)+"%)"],["Negative durations",fmtN(D.negative_flow_duration_rows||0)],["Duplicate column",(D.identical_duplicate_columns||[]).join(", ")||"none"],["Rows after dedup",fmtN(D.rows_v2||0)],["Dropped rare classes",Object.keys(D.dropped_rare_classes||{}).map(function(k){return k+" ("+D.dropped_rare_classes[k]+")";}).join(", ")||"none"]];
+  $("#dqKv").innerHTML=rows.map(function(r){return "<dt>"+esc(r[0])+"</dt><dd>"+esc(r[1])+"</dd>";}).join("");
+  var have=INS.figures||[],list=FIGS.filter(function(f){return have.indexOf(f[0])>=0;});
+  $("#figSeg").innerHTML=list.map(function(f,i){return "<button type=\"button\" data-fig=\""+i+"\" aria-pressed=\""+(i===0)+"\">"+esc(f[1])+"</button>";}).join("");
+  S.figs=list;showFig(0);
+}
+function figBase(){return S.mode==="api"?"figures/":"../reports/figures/";}
+function showFig(i){
+  var f=(S.figs||[])[i];if(!f){$("#figBox").innerHTML="<div class=\"figmiss\">No figures found in reports/figures.</div>";return;}
+  $("#figCap").textContent=f[2];$("#figSpan").textContent=f[1];
+  var img=document.createElement("img");img.alt=f[1]+": "+f[2];img.src=figBase()+f[0];
+  img.onerror=function(){$("#figBox").innerHTML="<div class=\"figmiss\">Figure not found. Keep console.html in the repo's dashboard folder so ../reports/figures resolves, or run the server.</div>";};
+  var box=$("#figBox");box.textContent="";box.appendChild(img);
+}
+function renderDetector(){
+  var d=S.info.detector||{},sim=S.mode==="sim";
+  var rows=[["Model",d.model||"Random Forest, 100 trees"],["Trained on",d.trained_on||"CICIDS2017, balanced sample"],["Offline macro-F1",d.macro_f1||"0.979 (deduplicated, grouped)"],["Cross-day check",d.cross_day||"DDoS Tue to Mon: 10.55% false alarms"],["Priority score","100 × conf × (0.6 sev/5 + 0.4 crit/5)"],["Feed",sim?"Simulated network":(S.info.source||"Live")]];
+  $("#detKv").innerHTML=rows.map(function(r){return "<dt>"+esc(r[0])+"</dt><dd>"+esc(r[1])+"</dd>";}).join("");
+  $("#detMode").textContent=sim?"simulated feed":"live feed";
+  $("#detNote").textContent=sim?"The offline scores come from the real XNIDS evaluation on CICIDS2017. The alerts on this page are simulated.":"Offline scores come from the saved XNIDS evaluation. Alerts come from the live source.";
+}
+function renderHeader(){
+  var sim=S.mode==="sim",p=$("#srcPill");
+  p.className="pill"+(sim?" sim":"");
+  $("#srcText").textContent=sim?"Simulated network":("Live · "+(S.info.source||"feed"));
+  $("#srcLed").className="led"+(S.paused||S.errs>2?" off":"");
+  $("#clock").textContent=fmtT(Date.now());
+  $("#foot").textContent=sim?"All traffic and alerts on this page are simulated for demonstration. Hosts use private addresses and documentation-reserved public ranges. Nothing is connected to a real network.":"Live mode. Alerts come from the configured flow source and the saved XNIDS model. The console shows alerts; it does not block traffic.";
+  document.title="XNIDS Console";
+}
+function renderAll(){
+  var al=inWin();
+  renderKpis(al);renderTops(al);renderTimeline();renderFeed(al);renderMatrix(al);renderStory();renderHeader();
+}
+
+/* ---------- events ---------- */
+function bindSeg(id,attr,fn){
+  $(id).addEventListener("click",function(ev){
+    var b=ev.target.closest("button["+attr+"]");if(!b)return;
+    $(id).querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});
+    fn(b.getAttribute(attr));
+  });
+}
+bindSeg("#winSeg","data-win",function(v){S.win=Number(v);renderAll();});
+bindSeg("#tierSeg","data-tier",function(v){S.tier=v;renderFeed(inWin());});
+$("#search").addEventListener("input",function(){S.q=this.value.trim();renderFeed(inWin());});
+$("#hideDone").addEventListener("change",function(){S.hideDone=this.checked;renderFeed(inWin());});
+$("#pauseBtn").addEventListener("click",function(){S.paused=!S.paused;this.setAttribute("aria-pressed",S.paused?"true":"false");this.textContent=S.paused?"Resume":"Pause";renderHeader();});
+function selectRow(tr){if(!tr)return;S.sel=Number(tr.getAttribute("data-id"));var sa=findAlert(S.sel);if(sa){S.src=sa.src_ip;S.srcAuto=false;}renderDetail();renderFeed(inWin());renderStory();}
+$("#feedBody").addEventListener("click",function(ev){selectRow(ev.target.closest("tr[data-id]"));});
+$("#feedBody").addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();selectRow(ev.target.closest("tr[data-id]"));}});
+$("#detail").addEventListener("click",function(ev){
+  var b=ev.target.closest("button[data-act]");if(!b||!S.sel)return;
+  var v=b.getAttribute("data-act");if(v==="timeline"){var sa=findAlert(S.sel);if(sa){S.src=sa.src_ip;S.srcAuto=false;renderStory();}document.getElementById("investigate").scrollIntoView({block:"start"});return;}S.status[S.sel]=v;
+  if(S.mode==="api"){try{fetch("api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:S.sel,status:v})});}catch(e){}}
+  renderDetail();renderFeed(inWin());
+});
+document.querySelectorAll(".tabs a[data-go]").forEach(function(a){
+  a.addEventListener("click",function(ev){ev.preventDefault();var n=document.getElementById(a.getAttribute("data-go"));if(n)n.scrollIntoView({block:"start"});});
+});
+window.addEventListener("resize",function(){renderTimeline();renderStory();});
+
+$("#stSel").addEventListener("change",function(){S.src=this.value;S.srcAuto=false;this.blur();renderStory();});
+$("#stChart").addEventListener("mouseover",function(ev){var c=ev.target.closest("circle[data-i]");if(!c)return;var a=findAlert(Number(c.getAttribute("data-i")));if(a)showTip(ev,[a.predicted+" · "+a.tier,fmtT(a.t),"to "+(a.dst_host||a.dst_ip)+":"+a.dst_port,"priority "+a.priority.toFixed(1)]);});
+$("#stChart").addEventListener("mouseleave",hideTip);
+$("#stChart").addEventListener("mouseout",function(ev){if(ev.target.closest("circle"))hideTip();});
+$("#mtGrid").addEventListener("click",function(ev){
+  var b=ev.target.closest("button[data-tech]");if(!b)return;
+  var id=b.getAttribute("data-tech");S.q=id;$("#search").value=id;renderFeed(inWin());
+  document.getElementById("alerts").scrollIntoView({block:"start"});
+});
+$("#f1Seg").addEventListener("click",function(ev){var b=ev.target.closest("button[data-f1]");if(!b)return;$("#f1Seg").querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});renderF1(b.getAttribute("data-f1"));});
+$("#figSeg").addEventListener("click",function(ev){var b=ev.target.closest("button[data-fig]");if(!b)return;$("#figSeg").querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});showFig(Number(b.getAttribute("data-fig")));});
+
+/* ---------- start ---------- */
+function loop(){
+  if(!S.paused){
+    feed.pull().then(function(ticks){S.errs=0;ticks.forEach(ingest);renderAll();}).catch(function(){S.errs++;renderHeader();});
+  }else{renderHeader();}
+}
+function startSim(){
+  S.mode="sim";var f=new SimFeed();feed=f;
+  f.warm(1800).forEach(ingest);
+  S.info={};renderLegend();renderDetector();renderDetail();renderAll();renderInsights();
+  setInterval(loop,1000);
+}
+function start(){
+  var forced=/[?&]feed=sim/.test(location.search);
+  if(forced||!window.fetch||location.protocol==="file:"){startSim();return;}
+  var ctl=typeof AbortController!=="undefined"?new AbortController():null;
+  var to=setTimeout(function(){if(ctl)ctl.abort();},1500);
+  fetch("api/status",{cache:"no-store",signal:ctl?ctl.signal:undefined}).then(function(r){
+    clearTimeout(to);if(!r.ok)throw new Error("no api");return r.json();
+  }).then(function(j){
+    if(!j||j.mode!=="live")throw new Error("not live");
+    S.mode="api";S.info=j;feed=new ApiFeed();renderLegend();renderDetector();renderDetail();renderHeader();renderInsights();
+    loop();setInterval(loop,1000);
+  }).catch(function(){clearTimeout(to);startSim();});
+}
+start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+pandas
+numpy
+scikit-learn
+joblib
+# optional: per-alert SHAP explanations
+shap

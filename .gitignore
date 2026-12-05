@@ -21,3 +21,7 @@ Thumbs.db
 
 # Personal original notebook (kept locally, not published)
 local_only/
+
+# Dashboard runtime files
+live_flows.csv
+reports/alert_actions.csv
