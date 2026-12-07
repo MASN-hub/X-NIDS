@@ -12,6 +12,7 @@ This is an early-stage project. The detection models work; the explanation and p
 | Load and clean the CICIDS2017 data | Done |
 | Baseline models (benign vs. DDoS, and 12-class attack detection) | Done |
 | Early experiments: grouping web attacks, class imbalance, model comparison, cross-day check | Done |
+| Drift experiment: port removal and multi-day training (`tools/drift_experiment.py`) | Done |
 | Alert priority score and SHAP explanations | First version, not yet validated |
 | Dashboard, pcap input, adversarial testing | Not started |
 
@@ -37,6 +38,9 @@ Observations:
   features describe traffic shape and not web request content. Grouping them into one class fixed this.
 - **Different days.** A DDoS model trained on only Tuesday's normal traffic flagged about 10.6% of Monday's normal
   traffic as attacks. Scores within a single day are too optimistic. This was one test with one random seed.
+  A follow-up (`python tools/drift_experiment.py`) found the cause is too little variety, not a port shortcut:
+  removing the destination port left false alarms at about 10.7%, but training on normal traffic from the other
+  three days cut them to 0.02%. All days are from the same lab week, so this does not prove the problem is solved.
 - **Weakest class.** Bot: about 21% of Bot flows are predicted as normal traffic.
 
 ## Repository

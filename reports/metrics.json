@@ -80,22 +80,22 @@
     },
     "capped_rf_class_weight": {
       "n_test": 145136,
-      "accuracy": 0.99856,
-      "macro_f1": 0.99021,
-      "weighted_f1": 0.99856,
-      "macro_recall": 0.98787,
+      "accuracy": 0.99848,
+      "macro_f1": 0.98946,
+      "weighted_f1": 0.99848,
+      "macro_recall": 0.98703,
       "per_class_f1": {
         "BENIGN": 0.9985,
-        "Bot": 0.934,
+        "Bot": 0.9314,
         "DDoS": 0.9999,
         "DoS GoldenEye": 0.9959,
-        "DoS Hulk": 0.9992,
-        "DoS Slowhttptest": 0.9938,
-        "DoS slowloris": 0.9958,
+        "DoS Hulk": 0.9991,
+        "DoS Slowhttptest": 0.9933,
+        "DoS slowloris": 0.9944,
         "FTP-Patator": 1.0,
-        "PortScan": 0.9982,
+        "PortScan": 0.9981,
         "SSH-Patator": 0.9984,
-        "Web Attack": 0.9787
+        "Web Attack": 0.9751
       }
     },
     "capped_rf_smote": {
@@ -160,22 +160,22 @@
     },
     "capped_hist_gradient_boosting": {
       "n_test": 145136,
-      "accuracy": 0.9968,
-      "macro_f1": 0.9707,
-      "weighted_f1": 0.99685,
-      "macro_recall": 0.97854,
+      "accuracy": 0.99694,
+      "macro_f1": 0.97407,
+      "weighted_f1": 0.99696,
+      "macro_recall": 0.97904,
       "per_class_f1": {
-        "BENIGN": 0.9967,
-        "Bot": 0.8353,
-        "DDoS": 0.9994,
-        "DoS GoldenEye": 0.9929,
-        "DoS Hulk": 0.9988,
-        "DoS Slowhttptest": 0.9742,
-        "DoS slowloris": 0.9735,
-        "FTP-Patator": 0.9996,
-        "PortScan": 0.9983,
-        "SSH-Patator": 0.9977,
-        "Web Attack": 0.9112
+        "BENIGN": 0.9971,
+        "Bot": 0.8795,
+        "DDoS": 0.9993,
+        "DoS GoldenEye": 0.9934,
+        "DoS Hulk": 0.9986,
+        "DoS Slowhttptest": 0.9519,
+        "DoS slowloris": 0.9754,
+        "FTP-Patator": 0.9962,
+        "PortScan": 0.9984,
+        "SSH-Patator": 0.9992,
+        "Web Attack": 0.9257
       }
     },
     "capped_rf_explain_model": {
@@ -200,19 +200,19 @@
     }
   },
   "timings": {
-    "load_and_clean": 32.83,
-    "rf_binary_fit": 55.49,
-    "rf_multiclass_v1_fit": 538.35,
-    "rf_multiclass_v2_grouped_fit": 466.4,
-    "rf_capped_plain_fit": 79.42,
-    "rf_capped_balanced_fit": 88.37,
-    "smote_resample": 3.26,
-    "rf_capped_smote_fit": 97.87,
-    "decision_tree_capped_fit": 26.35,
-    "hist_gradient_boosting_capped_fit": 15.71,
-    "cross_day_validation": 46.64,
-    "rf_explain_model_fit": 53.13,
-    "shap_values": 9.28
+    "load_and_clean": 39.74,
+    "rf_binary_fit": 54.64,
+    "rf_multiclass_v1_fit": 490.33,
+    "rf_multiclass_v2_grouped_fit": 459.15,
+    "rf_capped_plain_fit": 84.81,
+    "rf_capped_balanced_fit": 101.27,
+    "smote_resample": 16.29,
+    "rf_capped_smote_fit": 89.58,
+    "decision_tree_capped_fit": 79.74,
+    "hist_gradient_boosting_capped_fit": 24.79,
+    "cross_day_validation": 54.95,
+    "rf_explain_model_fit": 49.46,
+    "shap_values": 10.33
   },
   "data_quality": {
     "rows_after_inf_nan_removal": 2827876,
@@ -296,11 +296,11 @@
     "spearman_priority_vs_confidence_only": 0.122
   },
   "environment": {
-    "python": "3.13.16",
-    "pandas": "3.0.5",
-    "numpy": "2.5.3",
-    "scikit_learn": "1.9.1",
+    "python": "3.13.14",
+    "pandas": "2.3.3",
+    "numpy": "2.3.4",
+    "scikit_learn": "1.8.0",
     "shap": "0.54.1",
-    "cpu_count": 2
+    "cpu_count": 8
   }
 }

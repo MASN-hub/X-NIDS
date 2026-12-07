@@ -1,5 +1,5 @@
 window.XNIDS_INSIGHTS = {
- "generated": "2026-11-19 00:09",
+ "generated": "2026-12-07 16:41",
  "experiments": {
   "binary_benign_vs_ddos": {
    "n_test": 151039,
@@ -75,22 +75,22 @@ window.XNIDS_INSIGHTS = {
   },
   "capped_rf_class_weight": {
    "n_test": 145136,
-   "accuracy": 0.99856,
-   "macro_f1": 0.99021,
-   "weighted_f1": 0.99856,
-   "macro_recall": 0.98787,
+   "accuracy": 0.99848,
+   "macro_f1": 0.98946,
+   "weighted_f1": 0.99848,
+   "macro_recall": 0.98703,
    "per_class_f1": {
     "BENIGN": 0.9985,
-    "Bot": 0.934,
+    "Bot": 0.9314,
     "DDoS": 0.9999,
     "DoS GoldenEye": 0.9959,
-    "DoS Hulk": 0.9992,
-    "DoS Slowhttptest": 0.9938,
-    "DoS slowloris": 0.9958,
+    "DoS Hulk": 0.9991,
+    "DoS Slowhttptest": 0.9933,
+    "DoS slowloris": 0.9944,
     "FTP-Patator": 1.0,
-    "PortScan": 0.9982,
+    "PortScan": 0.9981,
     "SSH-Patator": 0.9984,
-    "Web Attack": 0.9787
+    "Web Attack": 0.9751
    }
   },
   "capped_rf_smote": {
@@ -155,22 +155,22 @@ window.XNIDS_INSIGHTS = {
   },
   "capped_hist_gradient_boosting": {
    "n_test": 145136,
-   "accuracy": 0.9968,
-   "macro_f1": 0.9707,
-   "weighted_f1": 0.99685,
-   "macro_recall": 0.97854,
+   "accuracy": 0.99694,
+   "macro_f1": 0.97407,
+   "weighted_f1": 0.99696,
+   "macro_recall": 0.97904,
    "per_class_f1": {
-    "BENIGN": 0.9967,
-    "Bot": 0.8353,
-    "DDoS": 0.9994,
-    "DoS GoldenEye": 0.9929,
-    "DoS Hulk": 0.9988,
-    "DoS Slowhttptest": 0.9742,
-    "DoS slowloris": 0.9735,
-    "FTP-Patator": 0.9996,
-    "PortScan": 0.9983,
-    "SSH-Patator": 0.9977,
-    "Web Attack": 0.9112
+    "BENIGN": 0.9971,
+    "Bot": 0.8795,
+    "DDoS": 0.9993,
+    "DoS GoldenEye": 0.9934,
+    "DoS Hulk": 0.9986,
+    "DoS Slowhttptest": 0.9519,
+    "DoS slowloris": 0.9754,
+    "FTP-Patator": 0.9962,
+    "PortScan": 0.9984,
+    "SSH-Patator": 0.9992,
+    "Web Attack": 0.9257
    }
   },
   "capped_rf_explain_model": {
@@ -242,6 +242,24 @@ window.XNIDS_INSIGHTS = {
     "80": 2,
     "21": 1
    }
+  }
+ ],
+ "drift_experiment": [
+  {
+   "label": "Train Tue only, all features",
+   "false_positive_rate": 0.1087
+  },
+  {
+   "label": "Train Tue only, no destination port",
+   "false_positive_rate": 0.1065
+  },
+  {
+   "label": "Train Tue only, no port or window sizes",
+   "false_positive_rate": 0.1119
+  },
+  {
+   "label": "Train on 3 other days, all features",
+   "false_positive_rate": 0.0002
   }
  ],
  "prioritisation": {

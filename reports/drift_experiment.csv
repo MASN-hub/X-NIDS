@@ -1,0 +1,37 @@
+attack,feature_set,protocol,train_benign_days,test_benign_day,attack_recall,false_positive_rate,false_positives,benign_tested,top_false_positive_ports
+DDoS,all_features,pair,Tuesday,Monday,1.0,0.1087,10871,100000,"{'443': 2527, '80': 1391, '22': 57}"
+DDoS,all_features,pair,Monday,Tuesday,0.9995,0.0,0,100000,{}
+DDoS,all_features,leave-one-day-out,Tuesday+Wednesday+Fri-AM,Monday,0.9995,0.0002,9,50000,"{'80': 5, '443': 4}"
+DDoS,all_features,leave-one-day-out,Monday+Wednesday+Fri-AM,Tuesday,0.9994,0.0,0,50000,{}
+DDoS,all_features,leave-one-day-out,Monday+Tuesday+Fri-AM,Wednesday,0.9995,0.0001,6,50000,"{'80': 4, '443': 2}"
+DDoS,all_features,leave-one-day-out,Monday+Tuesday+Wednesday,Fri-AM,0.9995,0.0001,3,50000,{'80': 3}
+DDoS,no_dest_port,pair,Tuesday,Monday,1.0,0.1065,10652,100000,"{'443': 2320, '80': 1378, '22': 57}"
+DDoS,no_dest_port,pair,Monday,Tuesday,0.9993,0.0,0,100000,{}
+DDoS,no_dest_port,leave-one-day-out,Tuesday+Wednesday+Fri-AM,Monday,0.9993,0.0006,28,50000,"{'443': 23, '80': 4, '64915': 1}"
+DDoS,no_dest_port,leave-one-day-out,Monday+Wednesday+Fri-AM,Tuesday,0.9993,0.0,0,50000,{}
+DDoS,no_dest_port,leave-one-day-out,Monday+Tuesday+Fri-AM,Wednesday,0.9994,0.0007,34,50000,"{'443': 22, '80': 4, '57132': 1}"
+DDoS,no_dest_port,leave-one-day-out,Monday+Tuesday+Wednesday,Fri-AM,0.9993,0.0002,12,50000,"{'443': 3, '80': 2, '4800': 1}"
+DDoS,no_port_no_window,pair,Tuesday,Monday,1.0,0.1119,11190,100000,"{'443': 2790, '80': 1382, '22': 57}"
+DDoS,no_port_no_window,pair,Monday,Tuesday,0.9991,0.0,0,100000,{}
+DDoS,no_port_no_window,leave-one-day-out,Tuesday+Wednesday+Fri-AM,Monday,0.9993,0.0009,47,50000,"{'443': 27, '80': 5, '61271': 1}"
+DDoS,no_port_no_window,leave-one-day-out,Monday+Wednesday+Fri-AM,Tuesday,0.9991,0.0,0,50000,{}
+DDoS,no_port_no_window,leave-one-day-out,Monday+Tuesday+Fri-AM,Wednesday,0.9993,0.0006,31,50000,"{'443': 20, '80': 4, '57132': 1}"
+DDoS,no_port_no_window,leave-one-day-out,Monday+Tuesday+Wednesday,Fri-AM,0.9993,0.0004,22,50000,"{'443': 5, '80': 3, '53213': 1}"
+PortScan,all_features,pair,Tuesday,Monday,0.9999,0.0022,218,100000,"{'80': 112, '443': 90, '61423': 1}"
+PortScan,all_features,pair,Monday,Tuesday,0.9999,0.0,0,100000,{}
+PortScan,all_features,leave-one-day-out,Tuesday+Wednesday+Fri-AM,Monday,0.9999,0.0,0,50000,{}
+PortScan,all_features,leave-one-day-out,Monday+Wednesday+Fri-AM,Tuesday,0.9999,0.0,1,50000,{'3268': 1}
+PortScan,all_features,leave-one-day-out,Monday+Tuesday+Fri-AM,Wednesday,0.9999,0.0,1,50000,{'0': 1}
+PortScan,all_features,leave-one-day-out,Monday+Tuesday+Wednesday,Fri-AM,0.9999,0.0,0,50000,{}
+PortScan,no_dest_port,pair,Tuesday,Monday,0.9999,0.0099,991,100000,"{'443': 109, '80': 105, '22': 4}"
+PortScan,no_dest_port,pair,Monday,Tuesday,0.9998,0.0,0,100000,{}
+PortScan,no_dest_port,leave-one-day-out,Tuesday+Wednesday+Fri-AM,Monday,0.9999,0.0,0,50000,{}
+PortScan,no_dest_port,leave-one-day-out,Monday+Wednesday+Fri-AM,Tuesday,0.9999,0.0,1,50000,{'3268': 1}
+PortScan,no_dest_port,leave-one-day-out,Monday+Tuesday+Fri-AM,Wednesday,0.9999,0.0,1,50000,{'0': 1}
+PortScan,no_dest_port,leave-one-day-out,Monday+Tuesday+Wednesday,Fri-AM,0.9999,0.0,0,50000,{}
+PortScan,no_port_no_window,pair,Tuesday,Monday,0.9999,0.0024,237,100000,"{'80': 111, '443': 78, '389': 6}"
+PortScan,no_port_no_window,pair,Monday,Tuesday,0.9999,0.0,0,100000,{}
+PortScan,no_port_no_window,leave-one-day-out,Tuesday+Wednesday+Fri-AM,Monday,0.9999,0.0,1,50000,{'389': 1}
+PortScan,no_port_no_window,leave-one-day-out,Monday+Wednesday+Fri-AM,Tuesday,0.9999,0.0,1,50000,{'3268': 1}
+PortScan,no_port_no_window,leave-one-day-out,Monday+Tuesday+Fri-AM,Wednesday,0.9999,0.0,1,50000,{'0': 1}
+PortScan,no_port_no_window,leave-one-day-out,Monday+Tuesday+Wednesday,Fri-AM,0.9999,0.0,1,50000,{'389': 1}

@@ -292,6 +292,9 @@ select.search{width:auto;min-width:16rem}
       <p class="sub">Share of normal traffic from the other day flagged as an attack.</p>
       <ul class="list" id="cdList"></ul>
       <p class="note" id="cdNote"></p>
+      <p class="sub" id="cdFixHead" style="margin-top:14px" hidden>What reduces it? DDoS, tested on Monday's normal traffic.</p>
+      <ul class="list" id="cdFix"></ul>
+      <p class="note" id="cdFixNote"></p>
     </section>
     <section class="card" aria-label="Alert priority tiers">
       <h2>Alert tiers <span>test split</span></h2>
@@ -762,6 +765,10 @@ function renderInsights(){
   var worst=cd.slice().sort(function(a,b){return b.false_positive_rate_other_day-a.false_positive_rate_other_day;})[0];
   var ports=worst&&worst.top_false_positive_ports?Object.keys(worst.top_false_positive_ports).sort(function(a,b){return worst.top_false_positive_ports[b]-worst.top_false_positive_ports[a];}).slice(0,2).join(" and "):"";
   $("#cdNote").textContent=worst&&worst.false_positive_rate_other_day>0.01?"Worst case: "+worst.attack+" trained on "+worst.benign_train_day+" flags "+pctF(worst.false_positive_rate_other_day,2)+" of "+worst.benign_test_day+"'s normal traffic"+(ports?", mostly ports "+ports:"")+". The model partly learned the day, not only the attack.":"";
+  var dx=INS.drift_experiment||[];
+  $("#cdFixHead").hidden=!dx.length;
+  bars($("#cdFix"),dx.map(function(c){return {label:esc(c.label),right:pctF(c.false_positive_rate,2),v:c.false_positive_rate};}),Math.max.apply(null,dx.map(function(c){return c.false_positive_rate;}).concat([0.01])));
+  $("#cdFixNote").textContent=dx.length?"Removing the destination port did not help, so it was not a port shortcut. Training on normal traffic from more days did. All days come from the same lab week, so this is not a guarantee on a real network.":"";
   var P=INS.prioritisation||{},tc=P.tier_counts||{},tp=P.tier_precision||{},mxt=Math.max.apply(null,TIER_ORDER.map(function(t){return tc[t]||0;}).concat([1]));
   bars($("#tierList"),TIER_ORDER.filter(function(t){return tc[t]!=null;}).map(function(t){return {label:"<span class=\"tb "+t+"\">"+t+"</span>",right:fmtN(tc[t])+" · "+pctF(tp[t]||0,2)+" real",v:tc[t]};}),mxt);
   $("#tierNote").textContent=P.spearman_priority_vs_confidence_only!=null?"Priority ranks alerts very differently from confidence alone (rank correlation "+P.spearman_priority_vs_confidence_only.toFixed(2)+") and stays stable across weightings (at least "+(P.min_spearman_across_weight_sets||0).toFixed(2)+"). Precision is high because the test split is easy; the cross-day result is the harder test.":"";
