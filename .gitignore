@@ -25,3 +25,10 @@ local_only/
 # Dashboard runtime files
 live_flows.csv
 reports/alert_actions.csv
+
+# Submission bundles and local folders
+XNIDS-Submission.zip
+XNIDS-Code.zip
+_submission_staging/
+Reports-Independent Project/
+zi*
